@@ -1,0 +1,6 @@
+numpy==2.5.3
+opencv-python-headless==5.1.0.95
+Pillow==13.0.0.post1
+jdeskew==0.4.2
+pandas  # analyze.py のみ
+# run_eval.py の全推定器比較には onnxruntime, deskew(PyPI) と ImageMagick も要る
