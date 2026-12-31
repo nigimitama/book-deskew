@@ -35,16 +35,16 @@ sudo apt install fonts-noto-cjk fonts-noto-cjk-extra fonts-ipafont-mincho fonts-
 
 どちらか一方でよい。
 
-1. **Releases から落とす**:[`data-v1`](https://github.com/nigimitama/book-deskew/releases/tag/data-v1) に `synth-test-seed0.zip`(1800 枚)と `synth-dev-seed1.zip`(360 枚)がある。
+1. **Releases から落とす**:[`data-v1`](https://github.com/nigimitama/book-deskew/releases/tag/data-v1) に `synth-test-seed0-part1.zip` / `-part2.zip`(テスト 1800 枚を 900 枚ずつ)と `synth-dev-seed1.zip`(開発 360 枚)がある。
 
    ```bash
    mkdir -p data && cd data
-   curl -LO https://github.com/nigimitama/book-deskew/releases/download/data-v1/synth-test-seed0.zip
-   curl -LO https://github.com/nigimitama/book-deskew/releases/download/data-v1/synth-dev-seed1.zip
-   unzip -q synth-test-seed0.zip && unzip -q synth-dev-seed1.zip
+   for f in synth-test-seed0-part1.zip synth-test-seed0-part2.zip synth-dev-seed1.zip; do
+     curl -LO https://github.com/nigimitama/book-deskew/releases/download/data-v1/$f && unzip -q -o $f
+   done
    ```
 
-   `SHA256SUMS` も同じ場所にある。
+   テストの2つの zip はどちらも `test/` に展開され、合わせて 1800 枚になる(`labels.jsonl` は両方に同じものが入っている)。`SHA256SUMS` も同じ場所にある。
 
 2. **シードから作り直す**:
 
