@@ -3,7 +3,7 @@
 OCR モデルも tesseract も要らない軽い評価。全推定器の比較は run_eval.py + analyze.py。
 
 使い方:
-  python eval_synth.py data/test [--out synth_results.md] [--workers 4] [--compare results/test_pp2.jsonl]
+  python eval_synth.py data/test [--out synth_results.md] [--workers 4] [--compare results/test_pp2.jsonl [--strict]]
 
 --compare には results/ にある元の評価結果(test_pp2.jsonl / dev は無し)を渡すと、
 作り直した画像で射影プロファイルの値が元と一致するかを確かめる。
@@ -36,6 +36,7 @@ def main():
     ap.add_argument("--out", default="synth_results.md")
     ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     ap.add_argument("--compare", default="")
+    ap.add_argument("--strict", action="store_true", help="--compare で1枚でも 0.01° を超えて違えば終了コード 1")
     a = ap.parse_args()
     recs = [json.loads(line) for line in open(os.path.join(a.data_dir, "labels.jsonl"), encoding="utf-8")]
     with Pool(a.workers) as pool:
@@ -80,6 +81,8 @@ def main():
                   f"射影プロファイルの値が 0.01° 以内で一致 {np.mean(d <= 0.01):.3f}、差の最大 {d.max():.3f}°"]
     open(a.out, "w").write("\n".join(lines) + "\n")
     print("\n".join(lines))
+    if a.compare and a.strict and not np.all(d <= 0.01):
+        sys.exit(1)
 
 
 if __name__ == "__main__":

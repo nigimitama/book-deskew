@@ -35,16 +35,16 @@ sudo apt install fonts-noto-cjk fonts-noto-cjk-extra fonts-ipafont-mincho fonts-
 
 どちらか一方でよい。
 
-1. **Releases から落とす**:[`data-v1`](https://github.com/nigimitama/book-deskew/releases/tag/data-v1) に `synth-test-seed0-part1.zip` / `-part2.zip`(テスト 1800 枚を 900 枚ずつ)と `synth-dev-seed1.zip`(開発 360 枚)がある。
+1. **Releases から落とす**:[`data-v1`](https://github.com/nigimitama/book-deskew/releases/tag/data-v1) に `synth-test-seed0.zip`(テスト 1800 枚)と `synth-dev-seed1.zip`(開発 360 枚)がある。
 
    ```bash
    mkdir -p data && cd data
-   for f in synth-test-seed0-part1.zip synth-test-seed0-part2.zip synth-dev-seed1.zip; do
+   for f in synth-test-seed0.zip synth-dev-seed1.zip; do
      curl -LO https://github.com/nigimitama/book-deskew/releases/download/data-v1/$f && unzip -q -o $f
    done
    ```
 
-   テストの2つの zip はどちらも `test/` に展開され、合わせて 1800 枚になる(`labels.jsonl` は両方に同じものが入っている)。`SHA256SUMS` も同じ場所にある。
+   `SHA256SUMS` も同じ場所にある。
 
 2. **シードから作り直す**:
 
@@ -53,9 +53,19 @@ sudo apt install fonts-noto-cjk fonts-noto-cjk-extra fonts-ipafont-mincho fonts-
    python generator/bookgen.py --out data/dev  --n 360  --seed 1 --workers 4
    ```
 
-   1800 枚で 4 並列 4 分ほど。正解角(`labels.jsonl` の `angle`)は乱数だけで決まるので、どの環境でも同じになる。Releases の zip は Ubuntu 24.04 の上記フォントと `requirements.txt` の版で作り直したもので、`results/` の評価に使った元の画像と画素まで一致し、推定値もページごとに同じだった。別の版の OpenCV・Pillow・フォントでは画素がわずかに変わることがある。
+   1800 枚で 4 並列 4 分ほど。正解角(`labels.jsonl` の `angle`)は乱数だけで決まるので、どの環境でも同じになる。画像の画素は OpenCV・Pillow・フォントの版で変わりうるので、Ubuntu 24.04 の上記フォントと `requirements.txt` の版(Python 3.13)で作ると `results/` の評価に使った画像とバイト単位で一致する。確かめるには:
+
+   ```bash
+   (cd data/test && sha256sum --quiet -c ../../generator/checksums/test-seed0.sha256)
+   (cd data/dev  && sha256sum --quiet -c ../../generator/checksums/dev-seed1.sha256)
+   sha256sum -c generator/checksums/fonts.sha256   # フォントファイルが同じか
+   ```
 
 どちらも `DIR/images/*.jpg` と `DIR/labels.jsonl`(1行1ページ。`angle` は度で、内容が反時計回りに回っている向きが正。補正は `-angle` 回転)になる。
+
+### Releases の作り方(メンテナー向け)
+
+Releases の zip は GitHub Actions のワークフロー `.github/workflows/release-data.yml` で作る。Actions タブの「Release synthetic data」→「Run workflow」でタグ(既定 `data-v1`)を指定して実行すると、Ubuntu 24.04 上でフォントと Python パッケージを入れ、画像をシードから作り直し、記録済みのチェックサム(`generator/checksums/`)と推定値(`results/test_pp2.jsonl`)が一致することを確かめてから、zip と `SHA256SUMS` をそのタグのリリースに添付する(リリースが無ければ作り、あれば同名のファイルを置き換える)。一致しないときは添付せずに止まる。
 
 ### 評価する
 
@@ -201,6 +211,7 @@ const fixed = deskewImage(imageData, res.angle)
 - `results/`:テスト・開発データの集計表(`*_results.md`)とページごとの結果(CSV・jsonl)、DISE 2021 の集計(`dise_results.md`、`dise_results_per_image.jsonl`)、TypeScript 版の集計(`test_ts_summary.json`)。
 - `samples/`:合成データの見本。
 - `scripts/`:DISE 2021 のダウンロード。
+- `.github/workflows/release-data.yml`:合成データを作り直して Releases に添付するワークフロー。`generator/checksums/` はその照合に使う画像とフォントのチェックサム。
 
 ## ライセンス
 

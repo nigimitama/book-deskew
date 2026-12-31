@@ -1,0 +1,82 @@
+# 合成データをシードから作り直し、元の画像と同じかを確かめてから zip にして Releases に添付する。
+# Actions タブの「Release synthetic data」から手動で実行する(Run workflow)。
+name: Release synthetic data
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "添付先のリリースのタグ(無ければ作る。あれば同名のファイルを置き換える)"
+        required: true
+        default: data-v1
+      allow_mismatch:
+        description: "画像が記録済みのチェックサムと違っても添付する(通常は false)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install fonts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            fonts-noto-cjk fonts-noto-cjk-extra fonts-ipafont-mincho fonts-ipafont-gothic \
+            fonts-liberation fonts-dejavu-core
+          dpkg-query -W -f='${Package} ${Version}\n' fonts-noto-cjk fonts-noto-cjk-extra \
+            fonts-ipafont-mincho fonts-ipafont-gothic fonts-liberation fonts-dejavu-core
+          # 生成に使うフォントファイルが、元の画像を作ったときと同じかを確かめる
+          sha256sum -c generator/checksums/fonts.sha256
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install Python packages
+        run: pip install -r requirements.txt
+
+      - name: Generate images
+        run: |
+          python generator/bookgen.py --out data/test --n 1800 --seed 0 --workers 4
+          python generator/bookgen.py --out data/dev  --n 360  --seed 1 --workers 4
+
+      - name: Check images against recorded checksums
+        run: |
+          ok=true
+          (cd data/test && sha256sum --quiet -c ../../generator/checksums/test-seed0.sha256) || ok=false
+          (cd data/dev  && sha256sum --quiet -c ../../generator/checksums/dev-seed1.sha256)  || ok=false
+          if [ "$ok" != true ]; then
+            echo "::warning::生成した画像が記録済みのチェックサムと一致しない(OpenCV・Pillow・フォントの版の違いが考えられる)"
+            if [ "${{ inputs.allow_mismatch }}" != true ]; then exit 1; fi
+          fi
+
+      - name: Check estimates against the published results
+        run: |
+          python methods/eval_synth.py data/test --out eval/test_eval.md --workers 4 --compare results/test_pp2.jsonl --strict
+          cat eval/test_eval.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build zips
+        run: |
+          cp DATA_LICENSES.md data/test/ && cp DATA_LICENSES.md data/dev/
+          mkdir -p dist
+          (cd data && zip -q -0 -r ../dist/synth-test-seed0.zip test && zip -q -0 -r ../dist/synth-dev-seed1.zip dev)
+          (cd dist && sha256sum synth-*.zip > SHA256SUMS && cat SHA256SUMS && ls -la)
+
+      - name: Upload to release
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/synth-test-seed0.zip dist/synth-dev-seed1.zip dist/SHA256SUMS --clobber
+          else
+            gh release create "$TAG" dist/synth-test-seed0.zip dist/synth-dev-seed1.zip dist/SHA256SUMS \
+              --title "Synthetic dataset ($TAG)" --notes-file .github/release-notes.md --target "$GITHUB_SHA"
+          fi
